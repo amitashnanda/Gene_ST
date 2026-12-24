@@ -38,7 +38,7 @@ class Config:
     CACHE_DIR = Path("/pscratch/sd/a/ananda/lightly-cache")  
     MODEL = "ultralytics/yolo11m-seg.yaml" 
     TEACHER = "dinov3/vitb16"
-    TEACHER_URL = "https://dinov3.llamameta.net/dinov3_vits16/dinov3_vits16_pretrain_lvd1689m-08c60483.pth?Policy=eyJTdGF0ZW1lbnQiOlt7InVuaXF1ZV9oYXNoIjoibnU1N3p4OTllbGR3aXowOTF5OGxjMnJpIiwiUmVzb3VyY2UiOiJodHRwczpcL1wvZGlub3YzLmxsYW1hbWV0YS5uZXRcLyoiLCJDb25kaXRpb24iOnsiRGF0ZUxlc3NUaGFuIjp7IkFXUzpFcG9jaFRpbWUiOjE3NjQ5MDIwMjJ9fX1dfQ__&Signature=lFQHYTbqwTxxFTf1gvOzojMx2WtVES9pjpgY5FBtQgurCfBmnUoHts8ABj9iesCN0z%7EGC6QRh0%7Ezic-ePaLCCUed4WWwx6Ejz5zs6RIG0kg9AMmeTBwmYfEgpGxzeuyqWl-yVkjyXKrRFS%7EtP9YAAaNXGV0FWjxytceWhwVdTbZk-FgMIhCPQC8oA7W6eNW8F-lb4vrmYIDqsYVfr4pWxa8bm3Oj0jjMdYgNgq4Fq1qRTe6ZY9nZZuQAJSzMnMoI0gozbXOudizb4Ij5H8s8%7EcS2mfeNj7rkHkdY68qMPkxAAKt28tWdHN%7EeGX5raXLWZOTNyfpYrboraRXOh%7E%7Eftw__&Key-Pair-Id=K15QRJLYKIFSLZ&Download-Request-ID=2607216772981388"
+    TEACHER_URL = "REMOVED: request your own DINOv3 download link from Meta"
 
 
     EPOCHS = 200  
