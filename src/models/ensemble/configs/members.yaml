@@ -1,0 +1,63 @@
+# Members of the prediction-level ensembles (protocol v3). Read by score_validation.py, check_validity.py and fuse_visium.py.
+#   run / eval     where the stored validation predictions are: <run>/<eval>/<weights>/predictions_val.json
+#   weights        best.pt, last.pt and the file with the averaged weights of the saved checkpoints (the same names as in
+#                  src/benchmark/visium/visium_a1_inference.py)
+#   visium         the stored Visium A1 predictions: <visium>/<best|last|averaged>/<patch set>/predictions.json
+#   kind           transformer = ViT or Swin encoder with a Mask2Former head; cnn = convolutional detector
+#   images         the image set the model reads (a model trained on normalized photos needs normalized Visium patches)
+version: v3
+paths:
+  val_json: dataset/derived/v3/raw_0.5um/coco/val.json
+  train_json: dataset/derived/v3/raw_0.5um/coco/train.json
+  runs: runs/ensemble/v3
+  results: results/ensemble/v3
+rule:                       # fixed before any ensemble was scored, not tuned
+  iou_same: 0.6             # outlines of one class that overlap by at least this much are one object
+  keep: 0.001               # lowest fused score that is stored (as for every single model)
+  max_det: 300              # per photo and class (as for every single model)
+  visium_min_score: 0.05    # the stored Visium predictions hold detections from this score on
+
+core: [hibou_l, uni, uni2_h, swin_t, maskrcnn, yolo_p00]         # six models that read raw RGB, different in kind
+transformers: [hibou_l, uni, uni2_h, swin_t]
+cnns: [maskrcnn, yolo_p00]
+extras: [hibou_l_stain, hibou_l_he, hibou_l_lora, hibou_l_ft, swin_t_ihc, maskrcnn_ihc, yolo_p01, yolo_p02, yolo_p04]   # added one at a time: only if they help
+
+# the named ensembles: each gets a run folder runs/ensemble/v3/<name>_s0_<stamp>/. score: raw = the members' own scores (plain
+# average, nothing fitted: the main version), cal = scores calibrated with maps fitted on other patients (fuse.py)
+named:
+  six_plain:                    {members: core, score: raw}
+  six_calibrated:               {members: core, score: cal}
+  four_transformers_plain:      {members: transformers, score: raw}
+  four_transformers_calibrated: {members: transformers, score: cal}
+
+members:
+  hibou_l:       {title: "Hibou-L frozen, raw RGB", kind: transformer, images: raw, run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_s0_20261121_011948, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-070}, visium: results/fm/v3/hibou_l_frozen_raw_rgb, checkpoints: [epoch_040, epoch_050, epoch_060, epoch_070]}
+  uni:           {title: "UNI frozen, raw RGB", kind: transformer, images: raw, run: runs/fm/v3/uni/uni_t448_um0.5+1_mask2former_s0_20261122_235702, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-060}, visium: results/fm/v3/uni_frozen_raw_rgb, checkpoints: [epoch_030, epoch_040, epoch_050, epoch_060]}
+  uni2_h:        {title: "UNI2-h frozen, raw RGB", kind: transformer, images: raw, run: runs/fm/v3/uni2_h/uni2_h_t448_um0.5+1_mask2former_s0_20261123_034829, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-080}, visium: results/fm/v3/uni2h_frozen_raw_rgb, checkpoints: [epoch_050, epoch_060, epoch_070, epoch_080]}
+  swin_t:        {title: "Mask2Former Swin-T, raw RGB", kind: transformer, images: raw, run: runs/mask2former/v3/swin_t_raw_s0_20261122_222155, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-080}, visium: results/mask2former/v3/swin_t_raw_rgb, checkpoints: [epoch_050, epoch_060, epoch_070, epoch_080]}
+  maskrcnn:      {title: "Mask R-CNN R50-FPN, raw RGB", kind: cnn, images: raw, run: runs/maskrcnn/v3/r50fpn_raw_s0_20261123_014525, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-100}, visium: results/maskrcnn/v3/r50fpn_raw_rgb, checkpoints: [epoch_070, epoch_080, epoch_090, epoch_100]}
+  yolo_p00:      {title: "YOLO26m P00, raw RGB", kind: cnn, images: raw, run: runs/yolo/v3/P00_s0_20261120_235620, eval: eval_iou0.7,
+                  weights: {best: best, last: last, averaged: avg_epoch21-91}, visium: results/yolo/v3/P00_raw_rgb}
+  hibou_l_stain: {title: "Hibou-L frozen, per-stain normalized", kind: transformer, images: reinhard_stain, run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_reinhard_stain_s0_20261122_125715, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-070}, visium: results/fm/v3/hibou_l_frozen_per_stain_normalized}
+  hibou_l_he:    {title: "Hibou-L frozen, all mapped to H&E", kind: transformer, images: reinhard_he_fix, run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_reinhard_he_fix_s0_20261122_130456, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-080}, visium: results/fm/v3/hibou_l_frozen_all_to_he_normalized}
+  hibou_l_lora:  {title: "Hibou-L LoRA rank 16, raw RGB", kind: transformer, images: raw, run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_lora16_s0_20261121_234324, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch005-030}, visium: results/fm/v3/hibou_l_lora16_raw_rgb}
+  hibou_l_ft:    {title: "Hibou-L all 24 blocks fine-tuned, per-stain normalized", kind: transformer, images: reinhard_stain, run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_ft1_reinhard_stain_s0_20261122_194806, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch005-020}, visium: results/fm/v3/hibou_l_finetuned_all_blocks_per_stain_normalized}
+  swin_t_ihc:    {title: "Mask2Former Swin-T, IHC-normalized", kind: transformer, images: reinhard_ihc, run: runs/mask2former/v3/swin_t_reinhard_ihc_s0_20261122_000949, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-070}, visium: results/mask2former/v3/swin_t_ihc_normalized}
+  maskrcnn_ihc:  {title: "Mask R-CNN R50-FPN, IHC-normalized", kind: cnn, images: reinhard_ihc, run: runs/maskrcnn/v3/r50fpn_reinhard_ihc_s0_20261121_213759, eval: eval,
+                  weights: {best: best, last: last, averaged: avg_epoch020-100}, visium: results/maskrcnn/v3/r50fpn_ihc_normalized}
+  yolo_p01:      {title: "YOLO26m P01, IHC-normalized", kind: cnn, images: reinhard_ihc, run: runs/yolo/v3/P01_s0_20261120_235625, eval: eval_iou0.7,
+                  weights: {best: best, last: last, averaged: avg_epoch21-91}, visium: results/yolo/v3/P01_ihc_normalized}
+  yolo_p02:      {title: "YOLO26m P02, H&E-normalized", kind: cnn, images: reinhard_he, run: runs/yolo/v3/P02_s0_20261120_235630, eval: eval_iou0.7,
+                  weights: {best: best, last: last, averaged: avg_epoch21-91}, visium: results/yolo/v3/P02_he_normalized}
+  yolo_p04:      {title: "YOLO26m P04, raw RGB + stain augmentation", kind: cnn, images: raw, run: runs/yolo/v3/P04_s0_20261120_235635, eval: eval_iou0.7,
+                  weights: {best: best, last: last, averaged: avg_epoch21-111}, visium: results/yolo/v3/P04_raw_rgb_stain_augmented}

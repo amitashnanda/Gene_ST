@@ -1,0 +1,108 @@
+# YOLO26-seg experiments. Data: dataset/derived/v3. Up to 200 epochs with early stopping, patience 50.
+# Runs go to runs/yolo/v3, predictions on new images to results/yolo/v3. Start:
+#   bash src/models/yolo/scripts/run.sh <EXP> <GPUS> [--seed S --tag T | --smoke small|large | --resume <run>]
+#   P0 family (native images, Ultralytics standard, 1 GPU each): P00 raw | P01 Reinhard IHC | P02 Reinhard H&E | P04 stain aug
+#   P1 family (0.5 µm/px whole images, 4 GPUs each, 80 GB)
+
+common:
+  model: models/yolo/pretrained/yolo26m-seg.pt
+  epochs: 200                 # up to 200 epochs
+  patience: 50                # early stopping: Ultralytics fitness (mask + box mAP50-95) on validation
+  val: true                   # validation every epoch (needed for early stopping and best.pt)
+  save_period: 10             # epochN.pt every 10 epochs -> learning curves (yolo.evaluate --checkpoints)
+  seed: 0
+  deterministic: false        # faster; augmentation itself is seeded per batch (genest sampler)
+  optimizer: auto             # resolves to AdamW lr0 0.001667 (=0.01/(4+2 classes)), beta1 0.9 (< 10,000 iterations)
+  amp: true
+  workers: 8                  # per GPU
+  max_det: 300
+  close_mosaic: 0             # no mosaic anywhere
+  plots: true
+  # crypt-cutting / Ultralytics geometric augmentation: always off (our rule: never crop or cut crypts)
+  mosaic: 0.0
+  mixup: 0.0
+  cutmix: 0.0
+  copy_paste: 0.0
+  degrees: 0.0
+  translate: 0.0
+  scale: 0.0
+  shear: 0.0
+  perspective: 0.0
+  hsv_h: 0.0
+  hsv_s: 0.0
+
+stain_aug: &stain_aug         # P4 and P04 (src/genest/stain_aug.py)
+  p_dab_swap: 0.5             # IHC images only: DAB (brown) -> haematoxylin x U(0.8, 1.2), + eosin tint x U(0.2, 0.6)
+  dab_to_h: [0.8, 1.2]
+  eosin: [0.2, 0.6]
+  p_hed: 0.8                  # stain amounts x U(0.9, 1.1) + U(-0.01, 0.01) OD, per stain (Tellez 2018)
+  hed_scale: 0.1
+  hed_bias: 0.01
+  p_grey: 0.1
+  p_blur: 0.2
+  blur_sigma: [0.3, 1.0]      # px at 0.5 µm/px (0.15-0.5 µm): fine texture only
+  p_jpeg: 0.3
+  jpeg_q: [60, 95]
+
+experiments:
+  # ---------------- P0 family: native images, standard Ultralytics pipeline (1 GPU each, 40 GB node) -------------
+  P00:
+    what: "native images, raw RGB: standard Ultralytics (long side -> 1024, square letterbox, shuffled)"
+    gpus: 1                   # one A100 per arm (about 30 GB); rect is off, so more GPUs would also work (not needed)
+    data: dataset/derived/v3/native_yolo/data.yaml
+    trainer: ultralytics      # yolo.native_trainer.NativeSegTrainer = SegmentationTrainer + epoch audit
+    imgsz: 1024
+    rect: false               # rect switches shuffling off in Ultralytics (detect/train.py:92)
+    cache: ram                # ~6 GB per process (images cached at long side 1024)
+    batch_per_gpu: 16         # 16 x 1024^2 per step (~31-33 GB estimated on a 40 GB GPU; check "Reducing to batch=")
+    fliplr: 0.5
+    flipud: 0.5
+    hsv_v: 0.1                # brightness +-10 %
+  P01:
+    what: "native images, Reinhard to the IHC reference (same colour mapping as P2), standard Ultralytics"
+    base: P00
+    data: dataset/derived/v3/reinhard_ihc_native/data.yaml
+  P02:
+    what: "native images, Reinhard to the averaged H&E target (same colour mapping as P3), standard Ultralytics"
+    base: P00
+    data: dataset/derived/v3/reinhard_he_native/data.yaml
+  P04:
+    what: "native images, raw RGB + stain augmentation (P4's settings, before the brightness step), standard Ultralytics"
+    base: P00
+    trainer: native_stain     # yolo.native_trainer.NativeStainSegTrainer
+    genest:
+      stain_aug: *stain_aug
+
+  # ---------------- P1 family: 0.5 µm/px whole images, grouped batches (4 GPUs each, 80 GB) ------------------------
+  P1:
+    what: "raw RGB at 0.5 µm/px, whole images, size-grouped batches, glass padding (no resize, no crop)"
+    data: dataset/derived/v3/raw_0.5um/data.yaml
+    trainer: genest
+    gpus: 4                   # 4 x 80 GB A100, 2 images per GPU, accumulate 8 -> ~64 images per update
+    imgsz: 1024               # not used for resizing by the genest trainer (kept for Ultralytics bookkeeping)
+    cache: false              # decode the PNGs on the fly: no ~22 GB image copy per process
+    batch_per_gpu: 2          # 2 whole images per GPU (median canvas ~3 MP each)
+    genest:
+      val_batch_per_gpu: 2
+      scale_range: [0.8, 1.2] # whole-image zoom, same in x and y, placed complete on the canvas (kept)
+      rot90_p: 0.5            # whole-batch extra 90-degree turn
+      flip_p: 0.5             # per image, horizontal and vertical
+      brightness: 0.1         # per image, x U(0.9, 1.1)
+      contrast: 0.1           # per image, around the image mean
+      size_jitter: 0.1        # randomizes the size grouping each epoch
+      canvas_grid: 256        # canvas sides rounded up to 256 px: few distinct sizes (cuDNN set-up ~5 s per new size)
+      solo_mp: 6.0            # images > 6 MP at 0.5 µm/px train alone (two of the largest at zoom 1.2 needed ~75 GB)
+  P2:
+    what: "as P1 on Reinhard-normalized images, IHC reference (per-slide source statistics)"
+    base: P1
+    data: dataset/derived/v3/reinhard_ihc_0.5um/data.yaml
+  P3:
+    what: "as P1 on Reinhard-normalized images, averaged H&E training target (per-slide source statistics)"
+    base: P1
+    data: dataset/derived/v3/reinhard_he_0.5um/data.yaml
+  P4:
+    what: "as P1 (raw RGB, 0.5 µm/px) plus stain augmentation"
+    base: P1
+    workers: 12               # stain augmentation costs CPU: 12 loader workers keep ~3x a GPU's need
+    genest:
+      stain_aug: *stain_aug

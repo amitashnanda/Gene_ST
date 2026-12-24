@@ -1,0 +1,129 @@
+# Pathology foundation model + adapter + instance head: settings of src/models/fm.
+# Only src/models/fm reads this file. Data come from protocol v3 and from nowhere else (common.py refuses another version).
+version: v3
+
+data_config: /path/to/Gene_ST/src/configs/config_v3.yaml     # protocol v3: corrected scale, train 1,764 / val 245
+
+paths:
+  root: /path/to/Gene_ST
+  runs: /path/to/Gene_ST/runs/fm/v3                   # run information only; training runs in <encoder>/, probes in probe/<encoder>/
+  results: /path/to/Gene_ST/results/fm/v3             # inference results, comparisons
+  hf_home: /path/to/cache/huggingface                     # model weights (Hugging Face cache; nothing is copied)
+  weights_readme: /path/to/Gene_ST/models/fm/README.md
+
+envs:
+  python: /path/to/envs/spatial/bin/python           # torch 2.5.1, timm 1.0.12, transformers 4.48.1
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Encoders. `revision` pins the exact files. `mean` / `std` are the checkpoint's own input
+# normalization, read from its preprocessor_config.json or model card, for RGB in [0, 1]; they are applied exactly once,
+# by src/models/fm/core/encoders.py. No processor resize or centre crop is ever used.
+#   loader: hf_dinov2      Hugging Face Dinov2Model / Dinov2WithRegistersModel (native classes of transformers 4.48.1,
+#                          memory-efficient attention). `pos_interp` says how position embeddings are resized for
+#                          inputs other than 224 px:
+#                            dino_offset  the checkpoint repository's own rule (scale factor with the +0.1 offset,
+#                                         bicubic, no antialiasing). Hibou ships this rule in its model code; the native
+#                                         class would resize differently (tokens differ at 448 px;).
+#                            native       the library's rule (target size, bicubic, antialiasing)
+#           timm           timm.create_model with `timm_kwargs` (dynamic_img_size)
+encoders:
+  hibou_l:
+    repo: histai/hibou-L
+    revision: 31a3b9fee16554c8552cb643d311733bce8faf7c
+    licence: apache-2.0
+    loader: hf_dinov2
+    pos_interp: dino_offset
+    files: [config.json, preprocessor_config.json, configuration_dinov2.py, modeling_dinov2.py, model.safetensors]
+    patch: 14
+    dim: 1024
+    depth: 24
+    registers: 4
+    mean: [0.7068, 0.5755, 0.722]
+    std: [0.195, 0.2316, 0.1816]
+    pretraining: "DINOv2, H&E + non-H&E slides (Hibou, arXiv 2406.05074); 224 px tiles"
+  hibou_b:
+    repo: histai/hibou-b
+    revision: 7fdc8cce365ebfd9e7e60ee6ee9a8d4d59388f3c
+    licence: apache-2.0
+    loader: hf_dinov2
+    pos_interp: dino_offset
+    files: [config.json, preprocessor_config.json, configuration_dinov2.py, modeling_dinov2.py, model.safetensors]
+    patch: 14
+    dim: 768
+    depth: 12
+    registers: 4
+    mean: [0.7068, 0.5755, 0.722]
+    std: [0.195, 0.2316, 0.1816]
+    pretraining: "as Hibou-L, ViT-B/14"
+  uni2_h:
+    repo: MahmoodLab/UNI2-h
+    revision: d517a8dd47902dd7c308b3c36f63bce47e7b9a43
+    licence: cc-by-nc-nd-4.0            # non-commercial, no derivatives: research use only; fine-tuned weights are not redistributable
+    loader: timm
+    files: [config.json, pytorch_model.bin]
+    timm_kwargs: {model_name: vit_giant_patch14_224, img_size: 224, patch_size: 14, depth: 24, num_heads: 24, init_values: 1.0e-5,
+                  embed_dim: 1536, mlp_ratio: 5.33334, num_classes: 0, no_embed_class: true, mlp_layer: SwiGLUPacked,
+                  act_layer: SiLU, reg_tokens: 8, dynamic_img_size: true}
+    patch: 14
+    dim: 1536
+    depth: 24
+    registers: 8
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+    pretraining: "DINOv2, H&E + IHC slides (UNI2-h model card); 224 px tiles"
+  uni:                                   # the original UNI (ViT-L/16) of Chen et al., Nature Medicine 2024 (gated: ask for access on Hugging Face)
+    repo: MahmoodLab/UNI
+    revision: b55a5ec6cade1a39edfe6534189a9b8ca7a022f0
+    licence: cc-by-nc-nd-4.0            # non-commercial, no derivatives: research use only; fine-tuned weights are not redistributable
+    loader: timm
+    files: [config.json, pytorch_model.bin]
+    timm_kwargs: {model_name: vit_large_patch16_224, img_size: 224, patch_size: 16, init_values: 1.0e-5, num_classes: 0, dynamic_img_size: true}
+    patch: 16
+    dim: 1024
+    depth: 24
+    registers: 0
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+    pretraining: "DINOv2, H&E slides (Mass-100K; UNI model card); 224 px tiles"
+  dinov2_l_reg:                          # control: not a pathology model
+    repo: facebook/dinov2-with-registers-large
+    revision: e4c89a4e05589de9b3e188688a303d0f3c04d0f3
+    licence: apache-2.0
+    loader: hf_dinov2
+    pos_interp: native
+    files: [config.json, preprocessor_config.json, model.safetensors]
+    patch: 14
+    dim: 1024
+    depth: 24
+    registers: 4
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+    pretraining: "DINOv2 with registers, natural images (LVD-142M)"
+  phikon_v2:
+    repo: owkin/phikon-v2
+    revision: 2ae989a9c40cffaa27f0a6cb29cc94d1d6f9a5fd
+    licence: owkin non-commercial (LICENSE.pdf in the repository)
+    loader: hf_dinov2
+    pos_interp: native
+    files: [config.json, preprocessor_config.json, model.safetensors, LICENSE.pdf]
+    patch: 16
+    dim: 1024
+    depth: 24
+    registers: 0
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+    pretraining: "DINOv2, mostly H&E (PANCAN-XL); 224 px tiles"
+
+# Head initialization (COCO instance segmentation; transformers Mask2Former)
+head_weights:
+  mask2former_swin_l: {repo: facebook/mask2former-swin-large-coco-instance, revision: d8f2bced294e26108e73d48bb7a7094c9bc7c71d,
+                       files: [config.json, preprocessor_config.json, model.safetensors]}
+  mask2former_swin_t: {repo: facebook/mask2former-swin-tiny-coco-instance, revision: 22c4a2f15dc88149b8b8d9f4d42c54431fbd66f6,
+                       files: [config.json, preprocessor_config.json, model.safetensors]}
+
+# Weights that are not on the Hugging Face hub: a local file, checked by its sha256 before use.
+local_weights:
+  maskrcnn_r50_v2:                 # control without a foundation model (torchvision MaskRCNN_ResNet50_FPN_V2_Weights.COCO_V1)
+    file: /path/to/cache/torch/hub/checkpoints/maskrcnn_resnet50_fpn_v2_coco-73cbd019.pth
+    sha256: 73cbd0190fcbe3ba339921fbce2c3a0b6bb9126c9a133c85e43a2a8e060a109e
+    source: torchvision download; the file name carries the first 8 hex digits of its sha256

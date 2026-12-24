@@ -1,0 +1,51 @@
+# U-Net with a ResNet-50 encoder on whole photos of protocol v3.
+# Only src/models/unet reads this file. Runs go to runs/unet/v3, results to results/unet/v3 and nowhere else
+# (src/genest/photo/common.py refuses other folders).
+version: v3
+
+data_config: /path/to/Gene_ST/src/configs/config_v3.yaml     # protocol v3: corrected scale, train 1,764 / val 245
+
+paths:
+  root: /path/to/Gene_ST
+  runs: /path/to/Gene_ST/runs/unet/v3                 # run information only
+  results: /path/to/Gene_ST/results/unet/v3           # inference results
+  weights_readme: /path/to/Gene_ST/models/unet/README.md
+
+envs:
+  python: /path/to/envs/spatial/bin/python           # torch 2.5.1, torchvision 0.20.1 (no segmentation_models_pytorch needed)
+
+# Initial weights of the encoder: ImageNet ResNet-50 in torchvision's layout (safetensors), a local file checked by its
+# sha256 before use. The decoder and the class layer are new.
+weights:
+  file: /path/to/cache/huggingface/hub/models--smp-hub--resnet50.imagenet/snapshots/00cb74e366966d59cd9a35af57e618af9f88efe9/model.safetensors
+  sha256: df1aad85e18536504a4c8597118364e291ff3a9c4b56dd9b3a4900642e4c3a7c
+  source: smp-hub/resnet50.imagenet (segmentation_models_pytorch)
+
+# The model's own settings (kept with every run in run_config.yaml, settings.model). boundary_px and min_instance_px
+# are in pixels of 1 µm.
+model:
+  boundary_px: 3                    # classes: background, crypt, gland, boundary = a band of 3 px inside every instance edge
+  min_instance_px: 30               # smallest connected component that counts as an instance
+  max_det: 300
+
+# Defaults of the options of train.py: the benchmark run (IHC-normalized photos; up to
+# 200 epochs, patience 50, as YOLO). Loop, schedule and scoring are those of the other models (src/genest/photo).
+defaults:
+  variant: reinhard_ihc             # image set: reinhard_ihc_0.5um, read at 1.0 µm/px
+  epochs: 200
+  patience: 50
+  val_every: 5
+  save_every: 10
+  avg_first_epoch: 20
+  accum: 4                          # photos per optimizer step
+  group_chunk: 64
+  lr: 3.0e-4                        # AdamW; decoder and class layer
+  weight_decay: 1.0e-4
+  backbone_mult: 0.1                # the pretrained ResNet at a tenth of the learning rate, as for the other models
+  warmup_epochs: 5.0
+  ema: 0.999
+  clip: 0.0                         # no gradient clipping
+  zoom: [0.8, 1.2]
+  jitter: 0.1
+  seed: 0
+  workers: 12

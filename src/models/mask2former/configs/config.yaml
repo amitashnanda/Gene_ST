@@ -1,0 +1,51 @@
+# Mask2Former Swin-T on whole photos of protocol v3.
+# Only src/models/mask2former reads this file. Runs go to runs/mask2former/v3, results to results/mask2former/v3 and nowhere
+# else (src/genest/photo/common.py refuses other folders).
+version: v3
+
+data_config: /path/to/Gene_ST/src/configs/config_v3.yaml     # protocol v3: corrected scale, train 1,764 / val 245
+
+paths:
+  root: /path/to/Gene_ST
+  runs: /path/to/Gene_ST/runs/mask2former/v3          # run information only
+  results: /path/to/Gene_ST/results/mask2former/v3    # inference results
+  hf_home: /path/to/cache/huggingface                     # model weights (Hugging Face cache; nothing is copied)
+  weights_readme: /path/to/Gene_ST/models/mask2former/README.md
+
+envs:
+  python: /path/to/envs/spatial/bin/python           # torch 2.5.1, transformers 4.48.1
+
+# Initial weights: COCO instance segmentation, Hugging Face transformers. `revision` pins the exact files; they are
+# read from the local cache only (a run never downloads anything).
+weights:
+  repo: facebook/mask2former-swin-tiny-coco-instance
+  revision: 22c4a2f15dc88149b8b8d9f4d42c54431fbd66f6
+  files: [config.json, preprocessor_config.json, model.safetensors]
+
+# The model's own settings (kept with every run in run_config.yaml, settings.model).
+model:
+  queries: 200                      # object queries: a photo can hold more than the checkpoint's 100 objects; the 100
+  #                                   pretrained queries are kept and repeated once with small noise
+  max_det: 300
+
+# Defaults of the options of train.py: the benchmark run (IHC-normalized photos; up to
+# 200 epochs, patience 50, as YOLO). The recipe is the one of the foundation-model runs (src/genest/photo).
+defaults:
+  variant: reinhard_ihc             # image set: reinhard_ihc_0.5um, read at 1.0 µm/px
+  epochs: 200
+  patience: 50
+  val_every: 5
+  save_every: 10
+  avg_first_epoch: 20
+  accum: 4                          # photos per optimizer step
+  group_chunk: 64
+  lr: 1.0e-4                        # AdamW; pixel decoder and transformer decoder (the Mask2Former recipe)
+  weight_decay: 0.05
+  backbone_mult: 0.1                # the Swin backbone at a tenth of the learning rate
+  warmup_epochs: 2.0
+  ema: 0.999
+  clip: 0.01                        # gradient-norm clip of the Mask2Former recipe
+  zoom: [0.8, 1.2]
+  jitter: 0.1
+  seed: 0
+  workers: 12

@@ -1,0 +1,34 @@
+# Visium patch sets (inference only, never training). Key = name of the inference folder in results/<category>/v3/<model>/<weights>/.
+# This file is the one place that says where a set lies.
+#   patches      folder of the patches below dataset/inference_dataset (read only)
+#   um           µm per pixel of the patches, for the scripts that need it on the command line
+#   um_in_json   true: every patch has its own value in <stem>_coordinates.json (next to it, or in ../metadata for a folder called Images)
+#   annotation   folder with the annotation (_annotations.coco.json, Images/, metadata/); test data only
+#   tissue       he_ileum / he_colon: the training domain this slide is compared with
+sets:
+  small_intestine_old_patches_A1:
+    {label: "Small intestine A1, old patches", patches: small_intestine/old_patches/old_patches_A1, um: 0.1725, um_in_json: false, slide: small_intestine/A1.jpg, tissue: he_ileum, annotation: small_intestine/old_patches/SI_A1_old_patches}
+  small_intestine_final_patches_A1:
+    {label: "Small intestine A1, final patches", patches: small_intestine/final_patches/A1, um: 0.5, um_in_json: true, slide: small_intestine/A1.jpg, tissue: he_ileum, annotation: small_intestine/final_patches/SI_A1_final_patches}
+  small_intestine_final_patches_1_A1:
+    {label: "Small intestine A1, final patches 1", patches: small_intestine/final_patches_1/A1, um: 0.5, um_in_json: true, slide: small_intestine/A1.jpg, tissue: he_ileum, annotation: small_intestine/final_patches_1/SI_A1_final_patches1}
+  large_intestine_old_patches_A1:
+    {label: "Large intestine A1, old patches", patches: large_intestine/old_patches_A1, um: 1.2, um_in_json: false, slide: large_intestine/A1_LI.jpg, tissue: he_colon, annotation: null}
+  # 1:1 crops of the slides (A1: 1.193 µm/px, A2: 1.200 µm/px), positions in patch_coords.txt
+  large_intestine_old_patches_A2:
+    {label: "Large intestine A2, old patches", patches: large_intestine/old_patches_A2, um: 1.2, um_in_json: false, slide: large_intestine/A2_LI.jpg, tissue: he_colon, annotation: null}
+  large_intestine_final_patches_new_A1:
+    {label: "Large intestine A1, new patches", patches: large_intestine/LI_A1_final_patches_new/Images, um: 1.193, um_in_json: true, slide: large_intestine/A1_LI.jpg, tissue: he_colon, annotation: large_intestine/LI_A1_final_patches_new}
+  large_intestine_final_patches_new_A2:
+    {label: "Large intestine A2, new patches", patches: large_intestine/LI_A2_final_patches_new/Images, um: 1.2, um_in_json: true, slide: large_intestine/A2_LI.jpg, tissue: he_colon, annotation: large_intestine/LI_A2_final_patches_new}
+  # the other small-intestine slides, no annotation
+  small_intestine_old_patches_B1:
+    {label: "Small intestine B1, old patches", patches: small_intestine/old_patches/old_patches_B1, um: 0.1725, um_in_json: false, slide: small_intestine/B1.jpg, tissue: he_ileum, annotation: null}
+  small_intestine_old_patches_C1:
+    {label: "Small intestine C1, old patches", patches: small_intestine/old_patches/old_patches_C1, um: 0.1725, um_in_json: false, slide: small_intestine/C1.jpg, tissue: he_ileum, annotation: null}
+  small_intestine_final_patches_1_B1:
+    {label: "Small intestine B1, final patches 1", patches: small_intestine/final_patches_1/B1, um: 0.5, um_in_json: true, slide: small_intestine/B1.jpg, tissue: he_ileum, annotation: null}
+  small_intestine_final_patches_1_C1:
+    {label: "Small intestine C1, final patches 1", patches: small_intestine/final_patches_1/C1, um: 0.5, um_in_json: true, slide: small_intestine/C1.jpg, tissue: he_ileum, annotation: null}
+  small_intestine_final_patches_1_D1:
+    {label: "Small intestine D1, final patches 1", patches: small_intestine/final_patches_1/D1, um: 0.5, um_in_json: true, slide: small_intestine/D1.jpg, tissue: he_ileum, annotation: null}

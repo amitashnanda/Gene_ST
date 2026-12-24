@@ -1,0 +1,99 @@
+# GeneST: settings of the data (data protocol v3). Read by src/preprocessing and by every model.
+# Folders, image sources, pixel sizes, split, colour normalization, image sets. Every output goes to a folder named v3.
+# src/scripts/set_paths.sh replaces /path/to/... with your own folders.
+paths:
+  root: /path/to/Gene_ST
+  raw: /path/to/Gene_ST/dataset/dataset_raw          # originals: never written
+  derived: /path/to/Gene_ST/dataset/derived/v3   # everything that the preprocessing writes
+  ihc_reference: /path/to/Gene_ST/dataset/references/ihc_reference.png   # reference image of the IHC colour target
+  yolo_runs: /path/to/Gene_ST/runs/yolo/v3        # YOLO training runs
+  yolo_results: /path/to/Gene_ST/results/yolo/v3  # YOLO predictions on new images, comparisons
+  ultralytics_config: /path/to/cache/ultralytics   # YOLO_CONFIG_DIR: Ultralytics settings, font, DDP temp files
+
+sets:                       # folder -> short code, stain ("mixed": from the file name), tissue
+  raw_unique_final_method2:         {code: RUQ, stain: IHC, tissue: colon}
+  Normal-Colon-In-House:            {code: NCI, stain: IHC, tissue: colon}
+  Normal-Colon-In-House-BooleanLab: {code: BLB, stain: IHC, tissue: colon}
+  unitopath-public:                 {code: UTP, stain: HE, tissue: colon}
+  GTEX:                             {code: GTX, stain: HE, tissue: ileum}
+  GTEX-2:                           {code: GT2, stain: HE, tissue: ileum}
+  Dataverse:                        {code: DVS, stain: mixed, tissue: colon}
+
+scale:
+  target_um_per_px: 0.5
+  keep_tolerance: 0.03            # |factor - 1| <= this: keep native pixels
+  enlarge_interpolation: lanczos  # chosen with src/preprocessing/training_data/compare_interpolation.py
+  native:                         # µm/px and how it is known
+    BLB:            {um: 0.252,  how: "recorded: SVS header MPP 0.2520"}
+    RUQ_sahoo:      {um: 0.252,  how: "recorded: SVS header (same Sahoo slides as BooleanLab)"}
+    RUQ_im12:       {um: 0.252,  how: "rotated piece of another crop of the same slides"}
+    RUQ_soni:       {um: 0.1112, how: "recorded: CZI metadata 0.11119"}
+    RUQ_icc50_hd:   {um: 0.32,   how: "inferred: Leica ICC50 HD camera at 20x, nuclear size"}
+    RUQ_icc50_soni: {um: 0.64,   how: "inferred: Leica ICC50 HD camera at 10x, nuclear size"}
+    RUQ_other:      {um: per_image, how: "estimate: per-image gland/crypt size"}
+    NCI:            {um: 0.64,   how: "inferred: Leica ICC50 HD camera at 10x for all six samples, nuclear size"}
+    UTP:            {um: 0.4415, how: "published (UniToPatho)"}
+    GTX:            {um: 0.4942, how: "recorded: DICOM PixelSpacing"}
+    GT2:            {um: 0.4942, how: "recorded: DICOM PixelSpacing"}
+    DVS:            {um: 0.12,   how: "estimate: gland size 0.11, nuclear size 0.13, core diameter about 0.126"}
+  ruler:                          # structure-size ruler for per-image estimates
+    gland_equiv_diameter_um: 107.0
+    crypt_width_um: 97.0
+    min_glands: 3
+
+split:
+  target_val_share: 0.20          # of crypts AND of glands per splittable folder
+  image_weight: 0.5               # score = |crypt share-t| + |gland share-t| + w*|image share-t|
+  exhaustive_max_groups: 22
+  random_samples: 200000
+  seed: 0
+  dataverse_min_he_cores_val: 6
+  ileum_min_train_donors: 3
+  # Fixed assignments (no search): BooleanLab, raw_unique Sahoo crops + im12, ICC50 photos, other crops -> train;
+  # raw_unique Soni CZI crops -> val.
+
+color:
+  tissue_od_threshold: 0.15       # summed optical density relative to the image's own white reference
+  white_ref_top_fraction: 0.02    # brightest 2 % of pixels give the white (glass) reference
+  min_tissue_fraction: 0.05       # below this, statistics use all pixels
+  he_reference_sources: [UTP, GTEX, DVS_HE]   # training H&E sources, weighted equally
+  stats_scope:                    # Reinhard SOURCE statistics: one set per scanned slide/donor,
+                                  # tissue pixels pooled over its images (split.csv 'group'); all other images: per image
+    group_sets: [unitopath-public, GTEX, GTEX-2]   # group = slide (UniToPatho) or donor (GTEx)
+    svs_groups: [sahoo_A, sahoo_B]  # BooleanLab + raw_unique Sahoo crops: pooled per SCANNED SVS SLIDE (its number
+                                    # starts the file name), not per tissue piece: a piece is about 11 serial
+                                    # sections, each its own slide and staining
+                                  # per image: camera photos (NCI, ICC50), Soni crops (3 slides in one group), other
+                                  # crops, Dataverse TMA cores. The TARGETS keep per-image statistics (unchanged).
+  glass_target: 240               # Reinhard variants: glass and near-white pixels white-balanced to this neutral grey (= padding colour)
+  rolloff_od: [0.02, 0.15]        # smoothstep in summed OD: <= 0.02 pure white balance, >= 0.15 (the statistics threshold) pure Reinhard
+  glass_region:                   # glass = smooth and pale at low resolution (glass SD 0.4-1.1, tissue SD >= 4.7)
+    lowres_factor: 8              # 0.5 µm/px -> 4 µm/px
+    window: 5                     # local SD window (20 µm)
+    std_max: 3.0                  # grey levels
+    od_max: 0.25                  # glass summed OD <= 0.16 in every set (camera photos are dim, vignetted)
+    open_radius: 3                # low-res px (12 µm): removes thin smooth areas (crypt lumens)
+    min_area_lowres: 156          # low-res px = 2,500 µm²: removes small smooth areas (mucus pockets)
+    feather_sigma_px: 8           # full-res px (4 µm)
+
+variants:
+  raw: raw_0.5um                  # P1, P4
+  reinhard_ihc: reinhard_ihc_0.5um   # P2
+  reinhard_he: reinhard_he_0.5um     # P3
+  native: native_yolo                # P00, P04 (symlinks to the originals)
+  reinhard_ihc_native: reinhard_ihc_native   # P01: same colour mapping as P2, original pixels
+  reinhard_he_native: reinhard_he_native     # P02: same colour mapping as P3, original pixels
+  reinhard_stain: reinhard_stain_0.5um       # each photo to its OWN stain's target (IHC photos as P2, H&E photos as P3), with the
+                                             # black-mark fix; links to P2 / P3 (src/preprocessing/training_data/build_stain_sets.py)
+  reinhard_he_fix: reinhard_he_fix_0.5um     # every photo to the H&E target (P3) with the black-mark fix; links to P3
+
+qa:
+  align_instances_per_set: 20
+  align_iou_min: 0.95
+  align_iou_min_small: 0.90
+  small_area_px: 3000             # derived-scale polygon area below which the looser IoU applies
+  overlays_per_set: 5
+  reinhard_examples_per_set: 2
+  seed: 0
+
+workers: 64                       # processes of the preprocessing scripts; set it to the number of your CPU cores

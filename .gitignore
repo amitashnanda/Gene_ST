@@ -1,0 +1,71 @@
+# This repository holds code and settings only.
+
+# data, weights, runs, results, local documents
+/dataset/
+/models/
+/runs/
+/results/
+/doc/
+
+# analysis folders: code only
+/Inference_Analysis/*
+!/Inference_Analysis/README.md
+!/Inference_Analysis/scripts/
+!/Inference_Analysis/code_multi/
+!/Inference_Analysis/small_intestine_A1/
+/Inference_Analysis/small_intestine_A1/*
+!/Inference_Analysis/small_intestine_A1/code/
+/spatial_mapping/*
+!/spatial_mapping/spatial_mapping*.py
+
+# link to Ultralytics in another environment (env/README.md)
+/src/models/dino_yolo_sam/vendor/
+
+# private notes, keys
+.env
+.env.*
+*.pem
+*.key
+.roboflow_api_key
+
+# weights and data files, wherever they are
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.npy
+*.npz
+*.pkl
+*.h5
+*.h5ad
+*.czi
+*.svs
+*.ndpi
+
+# documents and pictures (allowed: the plots of the first version, and Figures/)
+*.docx
+*.pptx
+*.xlsx
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.svg
+!/Gene_ST_v0/plots/**
+!/Figures/**
+
+# Python, notebooks, editors
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+*.log
+*.pid
+*.tmp

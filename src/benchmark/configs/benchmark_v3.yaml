@@ -1,0 +1,45 @@
+# Rows of the benchmark table of protocol v3 (src/benchmark/tables/table.py). Nothing is trained or predicted by the table:
+# it reads what the runs wrote (<run>/<eval>/summary_table.csv and, for --compare, the stored predictions).
+#   run:   a run folder below Gene_ST; a * picks the newest matching folder
+#   eval:  the run's scoring folder (default eval). YOLO: eval_iou0.7 = scored with duplicate removal at box overlap
+#          0.7, as its validation does
+version: v3
+results: /path/to/Gene_ST/results/benchmark/v3
+data_config: /path/to/Gene_ST/src/configs/config_v3.yaml
+box_nms: 0.7            # --compare: the same duplicate removal for every model before the paired comparison
+
+rows:
+  - name: YOLO26m-seg (run P01)
+    images: IHC-normalized; long side 1,024 px
+    run: runs/yolo/v3/P01_s0_*
+    eval: eval_iou0.7
+  - name: YOLO26m-seg (run P00)
+    images: raw RGB; long side 1,024 px
+    run: runs/yolo/v3/P00_s0_*
+    eval: eval_iou0.7
+  - name: Mask R-CNN R50-FPN v2
+    images: IHC-normalized; whole photo at 1.0 µm/px
+    run: runs/maskrcnn/v3/r50fpn_reinhard_ihc_s0_*
+  - name: Mask2Former Swin-T
+    images: IHC-normalized; whole photo at 1.0 µm/px
+    run: runs/mask2former/v3/swin_t_reinhard_ihc_s0_*
+  - name: Mask R-CNN R50-FPN v2, raw RGB
+    images: raw RGB; whole photo at 1.0 µm/px
+    run: runs/maskrcnn/v3/r50fpn_raw_s0_*
+  - name: Mask2Former Swin-T, raw RGB
+    images: raw RGB; whole photo at 1.0 µm/px
+    run: runs/mask2former/v3/swin_t_raw_s0_*
+  - name: U-Net R50
+    images: IHC-normalized; whole photo at 1.0 µm/px
+    run: runs/unet/v3/r50_reinhard_ihc_s0_*
+  - name: U-Net R50, raw RGB
+    images: raw RGB; whole photo at 1.0 µm/px
+    run: runs/unet/v3/r50_raw_s0_*
+  - name: Hibou-L two scales + Mask2Former, frozen
+    images: raw RGB; whole photo, encoder at 0.5 and 1.0 µm/px
+    run: runs/fm/v3/hibou_l/hibou_l_t448_um0.5+1_mask2former_s0_*
+
+# --compare: every other row minus each of these, paired over the validation photos
+references:
+  - YOLO26m-seg (run P01)
+  - Hibou-L two scales + Mask2Former, frozen

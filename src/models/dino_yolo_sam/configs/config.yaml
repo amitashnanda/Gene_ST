@@ -1,0 +1,137 @@
+# dino_yolo_sam: DINOv3-distilled YOLO26 backbone -> YOLO26-seg -> SAM refinement.
+# Rebuilt version of the "DINOv3 + YOLO + SAM" pipeline of Gene_ST_v0. Only this package reads this file.
+# It uses the split, the 245 validation photos and the scoring of every other model (data protocol v3).
+version: v3
+
+protocol:                           # the data protocol this version follows (common.load_config refuses another one)
+  name: v3
+  val_images: 245                   # validation photos of the protocol (make_split.py and check_dataset.py check this number)
+  val_list: v3val245                # name of the list of ALL protocol validation photos (= seg_val + extval)
+
+paths:
+  root: /path/to/Gene_ST
+  protocol_tables: /path/to/Gene_ST/dataset/derived/v3/tables                 # manifest.csv, split.csv (read-only)
+  native_images: /path/to/Gene_ST/dataset/derived/v3/native_yolo/images       # <split>/<uid>.<ext>: links to the originals
+  native_labels: /path/to/Gene_ST/dataset/derived/v3/native_yolo/labels       # <split>/<uid>.txt: curated polygons, normalized to the original
+  val_coco: /path/to/Gene_ST/dataset/derived/v3/raw_0.5um/coco/val.json       # ground truth of the 245 validation photos (the frame every v3 model is scored in)
+  derived: /path/to/Gene_ST/dataset/derived/v3/dino_yolo_sam            # everything this package builds
+  runs: /path/to/Gene_ST/runs/dino_yolo_sam/v3                          # run information only
+  results: /path/to/Gene_ST/results/dino_yolo_sam/v3                    # inference results, pipeline summaries
+  ultralytics_config: /path/to/Gene_ST/runs/dino_yolo_sam/.ultralytics  # own YOLO_CONFIG_DIR
+  reference: /path/to/Gene_ST/dataset/references/ihc_reference.png                # reference image of the IHC colour target (read-only)
+  coco_weights: /path/to/Gene_ST/models/yolo/pretrained                 # yolo26m-seg.pt, yolo26l-seg.pt (COCO)
+  lightly_cache: /path/to/cache/lightly                                      # models/dinov3_vitb16_lvd1689m.pth (teacher, local)
+  sam_weights: /path/to/Gene_ST/models/sam                               # sam_l.pt, sam_b.pt (Ultralytics SAM 1; read-only)
+  vendor: /path/to/Gene_ST/src/models/dino_yolo_sam/vendor                     # link to Ultralytics 8.4.215 for the distillation step
+
+envs:
+  spatial: /path/to/envs/spatial/bin/python      # HistomicsTK 1.4.0, lightly_train 0.12.4, OpenCV 4.12, torch 2.5.1
+  yolo: /path/to/envs/bench_yolo26/bin/python    # Ultralytics 8.4.215 (YOLO26, SAM), torch 2.8
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Colour: the Reinhard transfer of the first version (Gene_ST_v0), reproduced call for call with the HistomicsTK package (reinhard_old.py):
+#   ref = cv2.imread(reference);  mu, sd = htk.preprocessing.color_conversion.lab_mean_std(ref)
+#   out = htk.preprocessing.color_normalization.reinhard(cv2.imread(image), mu, sd);  cv2.imwrite(png, out)
+# i.e. whole-image statistics (glass included), arrays in OpenCV's BGR order, at the original resolution, before any
+# resizing (Gene_ST_v0/src/preprocessing/color_normalization.py:16-27, preprocess_train.py:82-87,147). ONE target for every image: the IHC reference (only IHC
+# is the target); H&E images are mapped to it too.
+color:
+  method: htk_reinhard_old          # HistomicsTK reinhard, whole image, BGR arrays (byte-identical to the first version)
+  channel_order: bgr                # 'bgr' = as in the first version; 'rgb' = the textbook order
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Geometry: aspect ratio kept, no cropping, no stretching, no µm/px resampling:
+# square canvas, long side -> 1024, glass padding.
+canvas:
+  size: 1024                        # canvas is size x size; multiple of 32 (YOLO strides) and 16 (DINOv3 patch)
+  upscale: true                     # images with a long side < size are enlarged to it (as Ultralytics does at imgsz)
+  shrink_interp: area               # cv2.INTER_AREA when shrinking (anti-aliased)
+  enlarge_interp: lanczos           # cv2.INTER_LANCZOS4 when enlarging
+  center: true                      # image centred; padding split left/right or top/bottom (odd pixel right/bottom)
+  pad:                              # padding colour = THIS image's glass colour after normalization
+    top_fraction: 0.02              # per-channel median of the brightest 2 % of pixels (lumens and slide glass)
+    min_channel: 170                # darker than this in any channel -> not glass: use the reference image's glass colour
+  png_compression: 3                # OpenCV PNG (lossless)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Split (make_split.py):
+#   raw_unique_final_method2 and Normal-Colon-In-House: ALL images for segmentation;
+#   Normal-Colon-In-House-BooleanLab: half for segmentation, half for the DINOv3 pool (image-wise, stratified by tissue
+#   group and subset); GTEX, GTEX-2, unitopath-public and Dataverse: ALL images for the DINOv3 pool.
+# Validation = the protocol-v3 validation photos, which are whole tissue groups: of the segmentation sets the groups
+# named in val_groups (role seg_val); of the other sets their validation photos (role extval: labels kept for scoring
+# only). Neither segmentation training nor the pool list ssl_strict contains a validation photo.
+split:
+  seed: 0
+  full_seg_sets: [RUQ, NCI]         # raw_unique_final_method2, Normal-Colon-In-House: everything for segmentation
+  half_sets: [BLB]                  # Normal-Colon-In-House-BooleanLab: half segmentation, half DINOv3 pool
+  seg_share: 0.5                    # of a half set's images
+  val_groups: {NCI: [HumanColonC, Patient4], RUQ: [soni]}     # make_split.py refuses groups that are not exactly the protocol's validation photos
+  strata: [group, subset]
+  search_draws: 2000                # random stratified halves tried; kept: best balance of crypts and glands
+  orb_min_inliers: 40               # near-duplicate threshold (genest.match.OVERLAP_INLIERS)
+  ssl_list: ssl_all                 # ssl_all = BooleanLab half + ALL images of the other sets;
+                                    # ssl_strict = without the other sets' 109 validation photos (scripts/pipeline.sh
+                                    # uses ssl_strict unless POOL=ssl_all is given)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# GPU stages: run on a GPU node by hand.
+distill:                            # distill.py (env spatial + vendored Ultralytics 8.4.215)
+  teacher: dinov3/vitb16            # weights local (paths.lightly_cache); no download
+  student: yolo26m-seg.pt           # COCO-initialized YOLO26m-seg; backbone layers 0-10 are distilled
+  epochs: 750                       # 860 pool images / 128 = 6 updates per epoch -> ~4,500 updates
+  batch_size: 128                   # GLOBAL batch over all GPUs (lightly_train)
+  devices: 4
+  num_workers: 16
+  persistent_workers: true          # the loader's worker processes live for the whole run instead of being started
+                                    # again at every epoch (an epoch is only 5 updates: 751 images / 128)
+  precision: bf16-mixed
+  seed: 0
+  image_size: 512                   # crop seen by teacher and student (multiple of 16 and 32)
+  min_crop_scale: 0.25              # random-resized-crop area range [min, 1]: crops keep crypt context
+  hflip: 0.5
+  vflip: 0.5
+  rotation_prob: 0.5
+  rotation_degrees: 90
+  color_jitter: {prob: 0.8, strength: 0.5, brightness: 0.8, contrast: 0.8, saturation: 0.4, hue: 0.05}   # old run: hue 0.2
+  gray_scale: 0.2
+  checkpoint_every_n_epochs: 25
+  export_every_n_epochs: 150
+
+train:                              # train.py (env bench_yolo26, Ultralytics 8.4.215)
+  model: yolo26m-seg
+  imgsz: 1024                       # = canvas size: Ultralytics adds no letterbox of its own
+  epochs: 200                       # v3 rule for YOLO: up to 200 epochs ...
+  patience: 50                      # ... early stopping when the validation fitness has not improved for 50 epochs
+  batch: 16                         # per GPU process; one A100 fits 16 x 1024^2 (31.5 GB measured, 37 GB at most)
+  workers: 8
+  seed: 0
+  optimizer: auto                   # as the protocol runs (Ultralytics picks the optimizer and lr from the iterations)
+  save_period: 10                   # epoch0.pt, epoch10.pt, epoch20.pt, ... (epochN.pt = the model after N + 1 epochs):
+                                    # the files of the checkpoint mean and of the averaged file
+  avg_first_epoch: 20               # saved files from this epoch on enter the checkpoint mean and the averaged file
+  score_jobs: 6                     # weights files of a run scored at the same time after training (child processes on
+                                    # the run's GPU; scoring is mostly CPU work, about 2 minutes per file)
+  val_set: v3val245                 # validation during training (early stopping, best.pt): v3val245 = all 245
+                                    # validation photos, as the YOLO runs of protocol v3 use; seg_val = only the 136
+                                    # IHC validation photos of the segmentation sets
+  # augmentation: nothing that cuts or distorts objects (old run: mosaic 1.0, +-90 degree rotation, translate 0.2,
+  # scale 0.5, mixup 0.1, copy-paste 0.3)
+  aug: {mosaic: 0.0, mixup: 0.0, cutmix: 0.0, copy_paste: 0.0, degrees: 0.0, translate: 0.0, scale: 0.0, shear: 0.0,
+        perspective: 0.0, fliplr: 0.5, flipud: 0.5, hsv_h: 0.0, hsv_s: 0.0, hsv_v: 0.1, erasing: 0.0, close_mosaic: 0}
+  inits:                            # --init NAME
+    coco: yolo26m-seg.pt            # control: COCO weights everywhere
+    dino: null                      # set by --distill-run: COCO neck + head, backbone 0-10 from the distillation run
+
+sam:                                # sam_refine.py (env bench_yolo26; Ultralytics SAM)
+  weights: sam_l.pt                 # in paths.sam_weights; sam_b.pt for speed; SAM 2.1 needs a download (not done)
+  min_score: 0.2                    # detections scoring below this keep their YOLO mask (never exported anyway)
+  context: 0.35                     # crop = detection box grown by this fraction of its size on every side
+  min_crop: 256                     # px of the ORIGINAL image
+  max_crop: 2048                    # larger crops are shrunk to this before SAM (SAM works at 1024 internally)
+  box_margin: 0.03                  # box prompt = mask box grown by this fraction
+  positive_points: 1                # interior point(s) of the YOLO mask (distance-transform maximum)
+  negative_points: true             # centres of the other detections inside the crop
+  accept_iou: 0.9                   # keep the YOLO mask unless IoU(SAM, YOLO) >= this ... (SAM may touch up an outline,
+                                    # not redraw the object). Choose with evaluate.py --sam --sam-sweep 0.6 0.7 0.8
+  area_ratio: [0.85, 1.18]          # ... and area(SAM) / area(YOLO) is inside this range

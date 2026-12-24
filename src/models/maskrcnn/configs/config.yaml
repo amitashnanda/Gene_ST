@@ -1,0 +1,50 @@
+# Mask R-CNN ResNet-50-FPN v2 on whole photos of protocol v3.
+# Only src/models/maskrcnn reads this file. Runs go to runs/maskrcnn/v3, results to results/maskrcnn/v3 and nowhere else
+# (src/genest/photo/common.py refuses other folders).
+version: v3
+
+data_config: /path/to/Gene_ST/src/configs/config_v3.yaml     # protocol v3: corrected scale, train 1,764 / val 245
+
+paths:
+  root: /path/to/Gene_ST
+  runs: /path/to/Gene_ST/runs/maskrcnn/v3             # run information only
+  results: /path/to/Gene_ST/results/maskrcnn/v3       # inference results
+  weights_readme: /path/to/Gene_ST/models/maskrcnn/README.md
+
+envs:
+  python: /path/to/envs/spatial/bin/python           # torch 2.5.1, torchvision 0.20.1
+
+# Initial weights: torchvision MaskRCNN_ResNet50_FPN_V2_Weights.COCO_V1, a local file checked by its sha256 before use.
+weights:
+  file: /path/to/cache/torch/hub/checkpoints/maskrcnn_resnet50_fpn_v2_coco-73cbd019.pth
+  sha256: 73cbd0190fcbe3ba339921fbce2c3a0b6bb9126c9a133c85e43a2a8e060a109e
+  source: torchvision download; the file name carries the first 8 hex digits of its sha256
+
+# The model's own settings (kept with every run in run_config.yaml, settings.model).
+model:
+  trainable_backbone_layers: 5      # the whole ResNet is trained (torchvision's default is 3)
+  box_nms: 0.7                      # box IoU above which the lower-scored box of a class is dropped; 0.7 as in Ultralytics'
+  #                                   validation (torchvision: 0.5): boxes of neighbouring oblique crypts overlap strongly
+  max_det: 300
+
+# Defaults of the options of train.py: the benchmark run (IHC-normalized photos; up to
+# 200 epochs, patience 50, as YOLO). The recipe is the one of the foundation-model runs (src/genest/photo).
+defaults:
+  variant: reinhard_ihc             # image set: reinhard_ihc_0.5um, read at 1.0 µm/px
+  epochs: 200
+  patience: 50
+  val_every: 5
+  save_every: 10
+  avg_first_epoch: 20
+  accum: 4                          # photos per optimizer step
+  group_chunk: 64
+  lr: 1.0e-4                        # AdamW; heads and FPN
+  weight_decay: 0.05
+  backbone_mult: 0.1                # the ResNet at a tenth of the learning rate
+  warmup_epochs: 2.0
+  ema: 0.999
+  clip: 0.0                         # no gradient clipping
+  zoom: [0.8, 1.2]
+  jitter: 0.1
+  seed: 0
+  workers: 12
